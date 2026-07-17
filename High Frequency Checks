@@ -1,0 +1,547 @@
+/*******************************************************************************
+Project:
+    Survey Quality Assurance
+
+Purpose:
+    High-frequency quality checks for household survey data.
+
+Author:
+    Nayan
+
+Description:
+    This script performs automated survey quality checks,
+    identifies potential inconsistencies and outliers,
+    and exports review sheets for field validation.
+
+Workflow
+
+    1. Initialize environment
+    2. Load survey data
+    3. Run validation checks
+    4. Detect statistical outliers
+    5. Export review reports
+
+Notes
+
+Only certain sections are visible here. Sections have been omitted in order to not
+represent any organisation/individual data.
+
+/*******************************************************************************
+* SECTION 1: STATA HOUSEKEEPING
+*******************************************************************************/
+
+/*******************************************************************************
+* SECTION 2: PROJECT DIRECTORIES
+*******************************************************************************/
+
+global PROJECT_ROOT "C:/Survey_Project"
+
+global DATA "$PROJECT_ROOT/data"
+
+global OUTPUT "$PROJECT_ROOT/output"
+
+capture mkdir "$OUTPUT"
+
+/*******************************************************************************
+* Survey dataset
+*******************************************************************************/
+
+global survey_data ///
+"$DATA/survey_data.dta"
+
+use "$survey_data", clear
+
+global report_file ///
+"$OUTPUT/quality_review_`today'.xlsx"
+
+/*******************************************************************************
+* Variables included in exported review reports
+*******************************************************************************/
+
+global review_vars ///
+submission_date ///
+enumerator ///
+region ///
+respondent_id ///
+survey_group ///
+record_id
+*******************************************************************************/
+
+*-------------------------------------------------------------------------------
+* PART 4: SURVEY DURATION CHECKS
+*-------------------------------------------------------------------------------
+
+preserve
+
+gen error = ""
+
+replace error = ///
+"Survey duration below 10 minutes" ///
+if survey_duration < 10
+
+replace error = ///
+"Survey duration above 35 minutes" ///
+if survey_duration > 35
+
+replace error = ///
+"Negative survey duration" ///
+if survey_duration < 0
+
+keep if error != ""
+
+gen comment = "Check audio + enumerator"
+gen correction_value = ""
+
+keep $pii ///
+survey_duration ///
+error ///
+comment ///
+correction_value
+
+if _N > 0 {
+
+	export excel ///
+	using "$hfcfile", ///
+	sheet("duration") ///
+	sheetreplace ///
+	firstrow(var)
+	
+	capture confirm file "$hfcfile"
+	display "After duration export, rc = " _rc
+
+}
+
+else {
+
+	clear
+	set obs 1
+	gen message = "No duration issues"
+
+	export excel ///
+	using "$hfcfile", ///
+	sheet("duration") ///
+	sheetreplace ///
+	firstrow(var)
+
+}
+
+restore
+
+*-------------------------------------------------------------------------------
+* PART 5: DUPLICATE FARMER IDS
+*-------------------------------------------------------------------------------
+preserve 
+
+capture drop dup
+
+sort farmer_id
+bys farmer_id: gen dup = _N
+
+gen error = "Duplicate farmer ID" if dup > 1
+
+keep if error != ""
+
+gen comment = ""
+gen correction_value = ""
+
+keep $pii ///
+error ///
+comment ///
+correction_value
+
+if _N > 0 {
+
+	export excel ///
+	using "$hfcfile", ///
+	sheet("duplicates") ///
+	sheetreplace ///
+	firstrow(var)
+
+}
+
+else {
+
+	clear
+	set obs 1
+	gen message = "No duplicate farmer IDs"
+
+	export excel ///
+	using "$hfcfile", ///
+	sheet("duplicates") ///
+	sheetreplace ///
+	firstrow(var)
+
+}
+
+restore
+
+*-------------------------------------------------------------------------------
+* PART 6: MISSING FARMER IDS
+*-------------------------------------------------------------------------------
+
+preserve
+
+gen error = "Missing farmer ID" if missing(farmer_id)
+
+keep if error != ""
+
+gen comment = ""
+gen correction_value = ""
+
+keep $pii ///
+error ///
+comment ///
+correction_value
+
+if _N > 0 {
+
+	export excel ///
+	using "$hfcfile", ///
+	sheet("missing_ids") ///
+	sheetreplace ///
+	firstrow(var)
+
+}
+
+else {
+
+	clear
+	set obs 1
+	gen message = "No missing farmer IDs"
+
+	export excel ///
+	using "$hfcfile", ///
+	sheet("missing_ids") ///
+	sheetreplace ///
+	firstrow(var)
+
+}
+
+restore
+
+*-------------------------------------------------------------------------------
+* PART 7: TREATMENT STATUS CHECKS
+*-------------------------------------------------------------------------------
+
+preserve
+
+gen error = ""
+
+replace error = ///
+"Treatment mismatch" ///
+if farmer_status_filter != treatment_status
+
+replace error = ///
+"Treatment not confirmed" ///
+if treat_cnf != 1 & error == ""
+
+keep if error != ""
+
+gen comment = "Check treatment assignment"
+gen correction_value = ""
+
+keep $pii ///
+farmer_status_filter ///
+treatment_status ///
+treat_cnf ///
+error ///
+comment ///
+correction_value
+
+if _N > 0 {
+
+	export excel ///
+	using "$hfcfile", ///
+	sheet("treatment") ///
+	sheetreplace ///
+	firstrow(var)
+
+}
+
+else {
+
+	clear
+	set obs 1
+	gen message = "No treatment issues"
+
+	export excel ///
+	using "$hfcfile", ///
+	sheet("treatment") ///
+	sheetreplace ///
+	firstrow(var)
+
+}
+
+restore
+
+*-------------------------------------------------------------------------------
+* PART 8: PLOT CHECKS
+*-------------------------------------------------------------------------------
+
+preserve
+
+gen error = ""
+
+replace error = error + ///
+    cond(error=="","", " | ") + ///
+    "Plot area exceeds cultivation area" ///
+    if total_plot_acres > area_acre
+
+replace error = error + ///
+    cond(error=="","", " | ") + ///
+    "Plot size too large" ///
+    if plot_size_guntas_1 > 80 ///
+    | plot_size_guntas_2 > 80
+
+keep if error != ""
+
+gen comment = "Check plot areas"
+gen correction_value = ""
+
+keep $pii ///
+    area_acre ///
+    plot_size_guntas_1 ///
+    plot_size_guntas_2 ///
+    total_plot_acres ///
+    error ///
+    comment ///
+    correction_value
+
+if _N > 0 {
+
+    export excel ///
+        using "$hfcfile", ///
+        sheet("plots") ///
+        sheetreplace ///
+        firstrow(var)
+
+}
+else {
+
+    clear
+    set obs 1
+
+    gen message = "No plot issues"
+
+    export excel ///
+        using "$hfcfile", ///
+        sheet("plots") ///
+        sheetreplace ///
+        firstrow(var)
+
+}
+
+restore
+
+*--------------------------------------------------
+* Total land preparation expenditure per acre
+*--------------------------------------------------
+
+egen total_land_cost_acre = rowtotal( ///
+    land_cost_acre_1 ///
+    land_cost_acre_2)
+
+*--------------------------------------------------
+* Percentile thresholds
+*--------------------------------------------------
+
+sum total_land_cost_acre, detail
+
+local p5  = r(p5)
+local p90 = r(p90)
+
+*--------------------------------------------------
+* Generate errors
+*--------------------------------------------------
+
+gen error = ""
+
+replace error = error + ///
+    cond(error=="","", " | ") + ///
+    "Land preparation cost per acre below P5" ///
+    if total_land_cost_acre < `p5'
+
+replace error = error + ///
+    cond(error=="","", " | ") + ///
+    "Land preparation cost per acre above P90" ///
+    if total_land_cost_acre > `p90'
+
+keep if error != ""
+
+*--------------------------------------------------
+* Export variables
+*--------------------------------------------------
+
+keep $pii ///
+    area_acre ///
+
+*--------------------------------------------------
+* Export sheet
+*--------------------------------------------------
+
+if _N > 0 {
+
+    export excel ///
+        using "$hfcfile", ///
+        sheet("land_prep") ///
+        sheetreplace ///
+        firstrow(var)
+
+}
+else {
+
+    clear
+    set obs 1
+
+    gen message = "No land preparation issues"
+
+    export excel ///
+        using "$hfcfile", ///
+        sheet("land_prep") ///
+        sheetreplace ///
+        firstrow(var)
+
+}
+
+restore
+
+*----------------------------------------------------
+* IRRIGATION OUTLIERS
+*----------------------------------------------------
+
+* Total irrigation cost
+gen irrigation_total = d3_cost_1
+
+replace irrigation_total = ///
+    d3_cost_1 + d3_cost_2 ///
+    if !missing(d3_cost_2)
+
+* Irrigation cost per acre
+gen irri_per_acre = ///
+    irrigation_total / area_acre ///
+    if area_acre > 0
+
+* Percentile cutoffs
+centile irri_per_acre, centile(10 90)
+
+local p10  = r(c_1)
+local p90 = r(c_2)
+
+gen flag_low_irri = ///
+    irri_per_acre <= `p10' ///
+    if !missing(irri_per_acre)
+
+gen flag_high_irri = ///
+    irri_per_acre >= `p90' ///
+    if !missing(irri_per_acre)
+
+preserve 
+
+keep if ///
+    flag_low_irri == 1 | ///
+    flag_high_irri == 1
+
+gen comment = ///
+    "Irrigation cost per acre unusually low/high"
+
+gen correction_value = ""
+
+keep $pii ///
+     irrigation_input_1 ///
+     irrigation_input_2 ///
+
+if _N > 0 {
+
+    export excel ///
+        using "$hfcfile", ///
+        sheet("irrigation") ///
+        sheetreplace ///
+        firstrow(var)
+
+}
+
+restore
+
+
+*-------------------------------------------------------------------------------
+* PART 16: SURVEYOR PRODUCTIVITY
+*-------------------------------------------------------------------------------
+
+capture drop calc_date_num
+
+gen calc_date_num = date(calc_date,"YMD")
+format calc_date_num %td
+
+egen tag = tag(q1_enum_name calc_date)
+
+egen days_worked = total(tag), by(q1_enum_name)
+
+bys q1_enum_name: gen total_surveys = _N
+
+gen avg_daily_surveys = ///
+round(total_surveys/days_worked,.01)
+
+preserve
+
+keep ///
+q1_enum_name ///
+days_worked ///
+
+
+duplicates drop
+
+export excel ///
+using "$hfcfile", ///
+sheet("productivity") ///
+sheetreplace ///
+firstrow(var)
+
+restore
+
+*-------------------------------------------------------------------------------
+* PART 17: AUDIO AUDIT CHECKS
+*-------------------------------------------------------------------------------
+
+preserve
+
+capture gen error = ///
+"Audio audit missing" ///
+if missing(endline_audit)
+
+keep if error != ""
+
+gen comment = ""
+gen correction_value = ""
+
+keep $pii ///
+error ///
+
+
+if _N > 0 {
+
+	export excel ///
+	using "$hfcfile", ///
+	sheet("audio") ///
+	sheetreplace ///
+	firstrow(var)
+
+}
+
+else {
+
+	clear
+	set obs 1
+	gen message = "No audio audit issues"
+
+	export excel ///
+	using "$hfcfile", ///
+	sheet("audio") ///
+	sheetreplace ///
+	firstrow(var)
+
+}
+
+restore
+	
+display "HFC CHECKS COMPLETED"
+
