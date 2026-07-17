@@ -6,8 +6,8 @@ Survey data cleaning, quality assurance, and analysis workflows for impact evalu
 ```mermaid
 flowchart TD
     A["📥 SurveyCTO Data Collection"]
-    B["📥 Field Monitoring"]
-    c["🧹 Data Cleaning"]
+    B["🌾 Field Monitoring"]
+    C["🧹 Data Cleaning"]
     D["✅ Quality Checks & Validation"]
     E["📊 Analysis Dataset"]
     F["📑 LaTeX Tables & Reports"]
