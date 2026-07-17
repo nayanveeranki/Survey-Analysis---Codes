@@ -1,0 +1,342 @@
+/*******************************************************************************
+Project:
+    Agricultural Survey Analysis Toolkit
+
+Purpose:
+    Generate descriptive statistics and publication-ready LaTeX tables
+    for survey analysis.
+
+Author:
+    Public GitHub Version
+
+Version:
+    Stata 18
+
+Description:
+    This script produces summary statistics and frequency tables
+    across study groups and geographic regions.
+
+Notes:
+    • Project identifiers removed.
+    • Organization-specific information removed.
+    • Dataset names generalized.
+    • File paths generalized.
+
+*******************************************************************************/
+
+/*******************************************************************************
+* Project Directories
+*******************************************************************************/
+
+global PROJECT_ROOT "C:/Survey_Project"
+
+global DATA "$PROJECT_ROOT/data"
+
+global OUTPUT "$PROJECT_ROOT/output"
+
+global LATEX "$OUTPUT/latex_tables"
+
+capture mkdir "$OUTPUT"
+capture mkdir "$LATEX"
+
+/*******************************************************************************
+* Load Analysis Dataset
+*******************************************************************************/
+
+use "$DATA/analysis_dataset.dta", clear
+
+/****************************************************************************************
+PROGRAM: summary_table
+
+PURPOSE:
+Creates a LaTeX summary table for one variable.
+
+OUTPUT:
+Variable | Statistic | Overall | K State | 2 State | Treatment | BDM Control | Pure Control
+
+Statistics:
+Mean
+SD
+Min
+Max
+N
+****************************************************************************************/
+
+capture program drop summary_table
+
+program define summary_table
+
+    syntax varname , LABEL(string) FILE(string)
+
+    capture file close tex
+
+    file open tex using "`file'", write replace
+
+    file write tex ///
+    "\begin{tabular}{llcccccc}" _n ///
+    "\toprule" _n ///
+    "Variable & Statistic & Overall & K State & 2 State & Treatment & B Control & P Control\\\\" _n ///
+    "\midrule" _n
+
+    *----------------------------------------------------------
+    * Mean
+    *----------------------------------------------------------
+
+    quietly summarize `varlist'
+    local overall = string(r(mean),"%9.2f")
+
+    quietly summarize `varlist' if state==1
+    local ka = string(r(mean),"%9.2f")
+
+    quietly summarize `varlist' if state==2
+    local tg = string(r(mean),"%9.2f")
+
+    quietly summarize `varlist' if treatment_status=="treatment"
+    local tr = string(r(mean),"%9.2f")
+
+    quietly summarize `varlist' if treatment_status=="b_control"
+    local bdm = string(r(mean),"%9.2f")
+
+    quietly summarize `varlist' if treatment_status=="p_control"
+    local pc = string(r(mean),"%9.2f")
+
+    file write tex ///
+    "`label' & Mean & `overall' & `ka' & `tg' & `tr' & `bdm' & `pc'\\\\" _n
+
+    *----------------------------------------------------------
+    * SD
+    *----------------------------------------------------------
+
+    quietly summarize `varlist'
+    local overall = string(r(sd),"%9.2f")
+
+    quietly summarize `varlist' if state==1
+    local ka = string(r(sd),"%9.2f")
+
+    quietly summarize `varlist' if state==2
+    local tg = string(r(sd),"%9.2f")
+
+    quietly summarize `varlist' if treatment_status=="treatment"
+    local tr = string(r(sd),"%9.2f")
+
+    quietly summarize `varlist' if treatment_status=="b_control"
+    local bdm = string(r(sd),"%9.2f")
+
+    quietly summarize `varlist' if treatment_status=="p_control"
+    local pc = string(r(sd),"%9.2f")
+
+    file write tex ///
+    " & SD & `overall' & `ka' & `tg' & `tr' & `bdm' & `pc'\\\\" _n
+
+    *----------------------------------------------------------
+    * Minimum
+    *----------------------------------------------------------
+
+    quietly summarize `varlist'
+    local overall = string(r(min),"%9.2f")
+
+    quietly summarize `varlist' if state==1
+    local ka = string(r(min),"%9.2f")
+
+    quietly summarize `varlist' if state==2
+    local tg = string(r(min),"%9.2f")
+
+    quietly summarize `varlist' if treatment_status=="treatment"
+    local tr = string(r(min),"%9.2f")
+
+    quietly summarize `varlist' if treatment_status=="b_control"
+    local bdm = string(r(min),"%9.2f")
+
+    quietly summarize `varlist' if treatment_status=="p_control"
+    local pc = string(r(min),"%9.2f")
+
+    file write tex ///
+    " & Min & `overall' & `ka' & `tg' & `tr' & `bdm' & `pc'\\\\" _n
+
+    *----------------------------------------------------------
+    * Maximum
+    *----------------------------------------------------------
+
+    quietly summarize `varlist'
+    local overall = string(r(max),"%9.2f")
+
+    quietly summarize `varlist' if state==1
+    local ka = string(r(max),"%9.2f")
+
+    quietly summarize `varlist' if state==2
+    local tg = string(r(max),"%9.2f")
+
+    quietly summarize `varlist' if treatment_status=="treatment"
+    local tr = string(r(max),"%9.2f")
+
+    quietly summarize `varlist' if treatment_status=="b_control"
+    local bdm = string(r(max),"%9.2f")
+
+    quietly summarize `varlist' if treatment_status=="p_control"
+    local pc = string(r(max),"%9.2f")
+
+    file write tex ///
+    " & Max & `overall' & `ka' & `tg' & `tr' & `bdm' & `pc'\\\\" _n
+
+    *----------------------------------------------------------
+    * Count
+    *----------------------------------------------------------
+
+    quietly summarize `varlist'
+    local overall = string(r(N),"%9.0f")
+
+    quietly summarize `varlist' if state==1
+    local ka = string(r(N),"%9.0f")
+
+    quietly summarize `varlist' if state==2
+    local tg = string(r(N),"%9.0f")
+
+    quietly summarize `varlist' if treatment_status=="treatment"
+    local tr = string(r(N),"%9.0f")
+
+    quietly summarize `varlist' if treatment_status=="b_control"
+    local bdm = string(r(N),"%9.0f")
+
+    quietly summarize `varlist' if treatment_status=="p_control"
+    local pc = string(r(N),"%9.0f")
+
+    file write tex ///
+    " & N & `overall' & `ka' & `tg' & `tr' & `bdm' & `pc'\\\\" _n
+
+    file write tex ///
+    "\bottomrule" _n ///
+    "\end{tabular}"
+
+    file close tex
+
+end
+
+
+********************************************************************************
+* SECTION 2
+* LAND PREPARATION
+********************************************************************************
+
+summary_table total_land_cost_acre, ///
+    label("Land Preparation Cost (Rs./acre)") ///
+    file("$latex\02_land_preparation.tex")
+	
+summary_table_ka total_land_cost_acre, ///
+    label("Land Preparation Cost") ///
+    file("$latex\02_land_preparation_ka.tex")
+
+summary_table_tg total_land_cost_acre, ///
+    label("Land Preparation Cost") ///
+    file("$latex\02_land_preparation_tg.tex")
+
+
+********************************************************************************
+* SECTION 3
+* IRRIGATION
+********************************************************************************
+
+summary_table irri_per_acre, ///
+    label("Irrigation Cost (Rs./acre)") ///
+    file("$latex\03_irrigation.tex")
+	
+summary_table_ka irri_per_acre, ///
+    label("Irrigation Cost") ///
+    file("$latex\03_irrigation_ka.tex")
+
+summary_table_tg irri_per_acre, ///
+    label("Irrigation Cost") ///
+    file("$latex\03_irrigation_tg.tex")
+
+
+********************************************************************************
+* SECTION 4
+* LABOUR
+********************************************************************************
+
+summary_table total_labour_cost, ///
+    label("Total Labour Cost (Rs.)") ///
+    file("$latex\04_total_labour_cost.tex")
+
+summary_table labour_cost_acre, ///
+    label("Labour Cost (Rs./acre)") ///
+    file("$latex\05_labour_cost_per_acre.tex")
+
+summary_table_ka total_labour_cost, ///
+    label("Total Labour Cost (Rs.)") ///
+    file("$latex\04_total_labour_cost_ka.tex")
+
+summary_table_tg total_labour_cost, ///
+    label("Total Labour Cost (Rs.)") ///
+    file("$latex\04_total_labour_cost_tg.tex")
+
+
+summary_table_ka labour_cost_acre, ///
+    label("Labour Cost (Rs./acre)") ///
+    file("$latex\05_labour_cost_per_acre_ka.tex")
+
+summary_table_tg labour_cost_acre, ///
+    label("Labour Cost (Rs./acre)") ///
+    file("$latex\05_labour_cost_per_acre_tg.tex")
+
+********************************************************************************
+* SECTION 5
+* SEEDS
+********************************************************************************
+
+summary_table seed_qty_acre, ///
+    label("Seed Quantity (kg/acre)") ///
+    file("$latex\09_seed_quantity.tex")
+
+summary_table seed_cost_acre, ///
+    label("Seed Cost (Rs./acre)") ///
+    file("$latex\10_seed_cost.tex")
+
+summary_table_ka seed_qty_acre, ///
+    label("Seed Quantity") ///
+    file("$latex\06_seed_quantity_ka.tex")
+
+summary_table_tg seed_qty_acre, ///
+    label("Seed Quantity") ///
+    file("$latex\06_seed_quantity_tg.tex")
+
+
+summary_table_ka seed_cost_acre, ///
+    label("Seed Cost (Rs./acre)") ///
+    file("$latex\07_seed_cost_ka.tex")
+
+summary_table_tg seed_cost_acre, ///
+    label("Seed Cost (Rs./acre)") ///
+    file("$latex\07_seed_cost_tg.tex")
+
+
+********************************************************************************
+* SECTION 6
+* HERBICIDES
+********************************************************************************
+
+summary_table herb_qty_litre_acre, ///
+    label("Herbicide Quantity (litre per acre)") ///
+    file("$latex\11_herbicide_quantity.tex")
+
+summary_table total_weed_cost_acre, ///
+    label("Herbicide Cost (Rs./acre)") ///
+    file("$latex\12_herbicide_cost.tex")
+
+summary_table_ka herb_qty_litre_acre, ///
+    label("Herbicide Quantity (L/acre)") ///
+    file("$latex\08_herbicide_quantity_ka.tex")
+
+summary_table_tg herb_qty_litre_acre, ///
+    label("Herbicide Quantity (L/acre)") ///
+    file("$latex\08_herbicide_quantity_tg.tex")
+
+summary_table_ka total_weed_cost_acre, ///
+    label("Herbicide Cost (Rs./acre)") ///
+    file("$latex\09_herbicide_cost_ka.tex")
+
+summary_table_tg total_weed_cost_acre, ///
+    label("Herbicide Cost (Rs./acre)") ///
+    file("$latex\09_herbicide_cost_tg.tex")
+
+*SURVEY ANALYSIS COMPLETED*
+
