@@ -1,0 +1,390 @@
+Project: Impact Evaluation Project
+Purpose: Cleaning Do-file for Input Surveys
+Author: Nayan
+
+/******************************************************************************
+Project: Agricultural Survey
+
+Purpose:
+    Data cleaning workflow
+
+Author:
+    Nayan 
+
+Description:
+    This script demonstrates a reproducible survey data cleaning workflow,
+    including variable harmonization, standardization, and dataset preparation.
+*******************************************************************************/
+/*******************************************************************************
+* SECTION 1: STATA HOUSEKEEPING
+*******************************************************************************/
+
+clear all
+capture log close
+
+set more off
+set logtype text
+set linesize 120
+set scrollbufsize 500000
+
+version 15.0
+
+pause on
+
+set seed 11012018
+
+local overwrite_old_data = 0
+
+/*******************************************************************************
+* SECTION 2: PROJECT DIRECTORIES
+*******************************************************************************/
+
+display "Current User : `c(username)'"
+display "Operating System : `c(os)'"
+
+global PROJECT_ROOT "C:/Survey_Project"
+
+global RAW_DATA      "$PROJECT_ROOT/raw_data"
+global WORKING_DATA  "$PROJECT_ROOT/working_data"
+global CLEAN_DATA    "$PROJECT_ROOT/clean_data"
+global OUTPUT        "$PROJECT_ROOT/output"
+
+capture mkdir "$WORKING_DATA"
+capture mkdir "$CLEAN_DATA"
+capture mkdir "$OUTPUT"
+
+/*******************************************************************************
+* SECTION 3: LOAD WORKING DATA
+*******************************************************************************/
+
+use "$WORKING_DATA/survey_main.dta", clear
+
+/*******************************************************************************
+* SECTION 4: REMOVE TEST SUBMISSIONS
+*******************************************************************************/
+
+capture confirm variable comments
+
+if !_rc {
+
+    quietly drop if lower(trim(comments))=="test form"
+
+}
+
+********************************************************************************
+*							LABELS & UNITS CLEANING
+********************************************************************************
+
+/*******************************************************************************
+* SECTION 5: LABEL HARMONIZATION
+*
+* Purpose:
+* Standardize categorical responses collected in multiple languages
+* into a consistent set of English labels for downstream analysis.
+*
+* Survey sections include:
+*   • Land Preparation
+*   • Irrigation
+*   • Labour
+*   • Seeds
+*   • Weedicide
+*   • Pesticides
+*   • Fertilizers
+*******************************************************************************/
+
+/*******************************************************************************
+* Remove administrative metadata
+*******************************************************************************/
+
+drop SubmissionDate ///
+     starttime ///
+     endtime ///
+     devicephonenum ///
+     device_info ///
+     caseid
+
+drop calc_start_time
+drop plot_count-plots_count
+
+order duration endline_audit, after(isValidated)
+
+/*******************************************************************************
+* Land Preparation
+*
+* Standardize machinery descriptions across survey languages.
+*******************************************************************************/
+replace land_prep_label_1 = "Only Tractor" if inlist(land_prep_label_1, "ట్రాక్టర్",  "ಕೇವಲ ಟ್ರ್ಯಾಕ್ಟರ್")
+replace land_prep_label_1 = "Tractor + Other Mechanical Attachments" if inlist(land_prep_label_1, "ట్రాక్టర్ + మెకానికల్ జోడింపులు", "ಟ್ರ್ಯಾಕ್ಟರ್ + ಇತರ ಯಂತ್ರಾಂಶಗಳು")
+replace land_prep_label_1 = "Laser Levellers" if inlist(land_prep_label_1, "లేజర్ లెవెలర్లు", "ಲೆಸರ್ ಲೆವೆಲರ್‌ಗಳು")
+replace land_prep_label_1 = "Power Tiller" if inlist(land_prep_label_1 , "ಪವರ್ ಟಿಲ್ಲರ್")
+replace land_prep_label_1 = "Others" if inlist(land_prep_label_1 , "ఇతర", "ಇತರವುಗಳು")
+
+/*******************************************************************************
+* Irrigation Inputs
+*
+* Harmonize irrigation-related expenditure categories.
+*******************************************************************************/
+replace irrigation_input_1 = "Pumps + " if inlist(irrigation_input_1 , "మోటారు +", "ಪಂಪ್ +")
+replace irrigation_input_1 = "Tubewell +" if inlist(irrigation_input_1, "బోర్‌వెల్ +" "ಬೋರ್‌ವೆಲ್ +")
+replace irrigation_input_1 = "Pipelines +" if inlist(irrigation_input_1, "పైప్‌లైన్లు +", "ಪೈಪ್‌ಲೈನ್ಗಳು +")
+replace irrigation_input_1 = "Irrigation Channels +" if inlist(irrigation_input_1 , "నీటిపారుదల కాలువ +", "ನೀರಾವರಿ ಚಾನೆಲ್‌ಗಳು +")
+replace irrigation_input_1 = "Electrical Repairs" if inlist(irrigation_input_1 , "ಎಲೆಕ್ಟ್ರಿಕಲ್ ರಿಪೆರ್ಯಿ")
+replace irrigation_input_1 = "Others" if inlist(irrigation_input_1 , "ఇతర", "ಇತರೆ")
+
+/*******************************************************************************
+* Labour Activities
+*
+* Standardize labour activity categories reported by respondents.
+*******************************************************************************/
+replace activity_label_1 = "Land preparation + Nursery " if inlist(activity_label_1, "పొలం తయారీ + నర్సరీ (నారుమడి)", "ಭೂಮಿ ಸಿದ್ಧತೆ + ನರ್ಸರಿ ತಯಾರಿ")
+replace activity_label_1 = "Transplantation" if inlist(activity_label_1 , "నాట్లు వెయ్యడం", "ನಾಟಿ")
+replace activity_label_1 = "Weed Removal" if inlist(activity_label_1 , "కలుపు తొలగింపు", "ಕಳೆ ತೆಗೆಯುವುದು")
+replace activity_label_1 = "Fertilizer + Pesticides" if inlist(activity_label_1 , "ఎరువులు + పురుగుమందులు", "ಗೊಬ್ಬರ + ಕೀಟನಾಶಕಗಳ ಬಳಕೆ")
+replace activity_label_1 = "DSR related cost" if inlist(activity_label_1 , "DSR ಸಮ್ಬನ್ಧಿಸಿದ ವೆಚ್ಚೆಗಳು")
+replace activity_label_1 = "Others" if inlist(activity_label_1 , "ఇతర", "ಇತರೆ")
+
+/*******************************************************************************
+* Seed Inputs
+*******************************************************************************/
+drop seeds_appli_unit seeds_unit //use h2_unit and h3_appli_units instead
+
+/*******************************************************************************
+* Weedicide Products
+*
+* Standardize commercial weedicide names while preserving
+* respondent-reported product categories.
+*******************************************************************************/
+replace wdc_label_1 = "Core On" if inlist(wdc_label_1 , "కోర్ ఆన్")
+replace wdc_label_1 = "ERAZE Strong" if inlist(wdc_label_1, "ERAZE స్ట్రాంగ్")
+replace wdc_label_1 = "Rifit Plus" if inlist(wdc_label_1 , "Rifit ప్లస్")
+replace wdc_label_1 = "Landox Power" if inlist(wdc_label_1 , "Landox పవర్")
+replace wdc_label_1 = "Council Active" if inlist(wdc_label_1, "కౌన్సిల్ యాక్టివ్")
+replace wdc_label_1 = "Nominee Gold" if inlist(wdc_label_1 , "నామినీ గోల్డ్")
+replace wdc_label_1 = "Swacch" if inlist(wdc_label_1, "స్వచ్ఛ్")
+replace wdc_label_1 = "Repeat Plus" if inlist(wdc_label_1 , "ರಿಪೀಟ್ ಫ್ಲಸ್")
+replace wdc_label_1 = "Council Active" if inlist(wdc_label_1 , "ಕೌನ್ಸಿಲ್ ಆಕ್ಟಿವ್")
+
+/*******************************************************************************
+* Pesticides and Fungicides
+*
+* Standardize product names and response categories.
+*******************************************************************************/
+replace pc_label_1 = "Chlorophyriphos (i)" if inlist(pc_label_1 , "క్లోరోఫైరిఫాస్ (i)")
+replace pc_label_1 = "Tall Star (i)" if inlist(pc_label_1 , "టాల్ స్టార్ (i)")
+replace pc_label_1 = "Top Star (i)" if inlist(pc_label_1 , "టాప్ స్టార్ (i)")
+replace pc_label_1 = "Danitol (i)" if inlist(pc_label_1 , "డానిటోల్ (i)")
+replace pc_label_1 = "Caldon (i)" if inlist(pc_label_1 , "కాల్డన్ (i)")
+replace pc_label_1 = "Mortar (i)" if inlist(pc_label_1 , "మోర్టార్ (i)")
+replace pc_label_1 = "Pexilon (i)" if inlist(pc_label_1 , "పెక్సిలాన్ (i)")
+replace pc_label_1 = "Chess (i)" if inlist(pc_label_1 , "చెస్ (i)")
+replace pc_label_1 = "Profinophos (i)" if inlist(pc_label_1 , "ప్రొఫినోఫాస్ (i)")
+replace pc_label_1 = "Saaf (F)" if inlist(pc_label_1 , "సాఫ్ (F)")
+replace pc_label_1 = "Mancojeb (F)" if inlist(pc_label_1 , "మాంకోజెబ్ (F)")
+replace pc_label_1 = "Seltime (F)" if inlist(pc_label_1 , "సెల్టైమ్ (F)")
+replace pc_label_1 = "Sensa (F)" if inlist(pc_label_1 , "సెన్సా (F)")
+replace pc_label_1 = "Sivic (F)" if inlist(pc_label_1 , "సివిక్ (F)")
+replace pc_label_1 = "Bheem (F)" if inlist(pc_label_1 , "భీమ్ (F)")
+
+
+replace pc_unit_9 = "Acre" if inlist(pc_unit_9 , "ఎకరానికి")
+replace pc_unit_9 = "Total Cultivation Area" if inlist(pc_unit_9 , "మొత్తం సాగు విస్తీర్ణం")
+replace pc_unit_9 = "Total Cultivation Area" if inlist(pc_unit_9 , "ಒಟ್ಟು ಬೆಳೆ ಪ್ರದೇಶ")
+rename j3_unit_9 j3_unit_9_old
+gen str62 j3_unit_9 = pc_unit_9
+order j3_unit_9 , after(j3_unit_9_old )
+drop pc_unit_9 
+
+/*******************************************************************************
+* Fertilizer Inputs
+*
+* Harmonize fertilizer product names reported in the survey.
+*******************************************************************************/
+
+replace ferti_label_1 = "Urea (Granules)" if inlist(ferti_label_1 , "యూరియా (గ్రాన్యూల్స్)")
+replace ferti_label_1 = "Nano-Urea" if inlist(ferti_label_1 , "నానో-యూరియా")
+replace ferti_label_1 = "NPK / Complex Fertilizers" if inlist(ferti_label_1 , "NPK / కాంప్లెక్స్ ఎరువులు")
+replace ferti_label_1 = "Potash" if inlist(ferti_label_1 , "పొటాష్")
+replace ferti_label_1 = "Micronutrients - Zinc, Iron etc" if inlist(ferti_label_1 , "సూక్ష్మపోషకాలు - జింక్ , ఇనుము etc")
+replace ferti_label_1 = "Sulphur" if inlist(ferti_label_1 , "సల్ఫర్")
+replace ferti_label_1 = "Farm Yard Manure" if inlist(ferti_label_1 , "F.Y.M - ఆవు పేడ, కోళ్ల పెంట ఎరువు etc")
+replace ferti_label_1 = "Green Manure" if inlist(ferti_label_1 , "పచ్చిరొట్ట ఎరువు - జనుము, జీలుగ, పిల్లి-పెసర")
+replace ferti_label_1 = "Vermicompost" if inlist(ferti_label_1 , "వర్మికంపోస్ట్")
+replace ferti_label_1 = "Jeevamrutham" if inlist(ferti_label_1 , "జీవామృతం")
+
+replace ferti_unit_7 = "Acre" if inlist(ferti_unit_7 , "ఎకరానికి")
+replace ferti_unit_7 = "Total Cultivation Area" if inlist(ferti_unit_7 , "మొత్తం సాగు విస్తీర్ణం")
+replace ferti_unit_7 = "Total Cultivation Area" if inlist(ferti_unit_7 , "ಒಟ್ಟು ಬೆಳೆ ಪ್ರದೇಶ")
+rename k3_unit_7 k3_unit_7_old
+gen str62 k3_unit_7 = ferti_unit_7
+order k3_unit_7 , after(k3_unit_7_old )
+drop ferti_unit_7
+
+*-------------------------------------------------------------------------------
+* PART 4: DUPLICATE CHECKS
+*-------------------------------------------------------------------------------
+
+capture confirm variable farmer_id
+
+if !_rc {
+
+    duplicates tag farmer_id, gen(dup)
+
+    tab dup
+
+    preserve
+
+    keep if dup!=0
+
+    sort farmer_id
+
+    save ///
+    "${workingdata}\duplicate_data", replace
+
+    restore
+
+}
+
+*-------------------------------------------------------------------------------
+* PART 6: DROP JUNK VARIABLES
+*-------------------------------------------------------------------------------
+
+capture drop SubmissionDate
+capture drop starttime
+capture drop endtime
+capture drop deviceid
+capture drop devicephonenum
+capture drop username
+capture drop device_info
+capture drop caseid
+capture drop calc_start_time
+capture drop instanceName
+capture drop instanceID
+
+capture drop reserved_name_for_field_*
+capture drop generated_table_list_lab*
+
+capture drop selected_plots_uuid_*
+capture drop selected_plots_*
+capture drop selected_plots
+
+capture drop units_land_*
+capture drop units_time_*
+
+*-------------------------------------------------------------------------------
+* PART 7: BASIC LABELS
+*-------------------------------------------------------------------------------
+
+capture label var KEY "ID"
+
+capture label var calc_date "Survey Date"
+
+capture label var q1_enum_name "Name"
+
+capture label var village_name "Village Name"
+
+capture label var farmer_id "Farmer ID"
+
+capture label var farmer_name "Farmer Name"
+
+capture label var duration "Survey Duration"
+
+*-------------------------------------------------------------------------------
+* PART 8: PLOT LABELS
+*-------------------------------------------------------------------------------
+
+forval i=1/2 {
+
+    capture label var this_plot_id_`i' ///
+    "Plot-`i' Unique ID"
+
+    capture label var plot_size_acres_`i' ///
+    "Plot-`i' Size Acres"
+
+    capture label var plot_size_guntas_`i' ///
+    "Plot-`i' Size Guntas"
+
+    capture label var b4a_plot_size_guntas_`i' ///
+    "Plot-`i' Revised Guntas"
+
+}
+
+*-------------------------------------------------------------------------------
+* PART 9: DESSTRING + ROUNDING
+*-------------------------------------------------------------------------------
+
+capture ds *acres* *guntas*
+
+local acrevars `r(varlist)'
+
+foreach var of varlist `acrevars' {
+
+    capture destring `var', replace
+
+    capture replace `var' = round(`var',0.01)
+
+}
+
+*-------------------------------------------------------------------------------
+* PART 11: LAND PREPARATION CLEANING
+*-------------------------------------------------------------------------------
+
+capture rename c5_input_time_1 c5_input_costs_1
+capture rename c6_cost_1 c6_duration_1
+
+*-------------------------------------------------------------------------------
+* PART 12: SURVEY DURATION CHECKS
+*-------------------------------------------------------------------------------
+
+capture confirm variable duration
+
+if !_rc {
+
+    gen flag_shortdur = duration < 900
+
+    gen flag_longdur  = duration > 10800
+
+}
+
+*-------------------------------------------------------------------------------
+* PART 13: TOTAL FLAG COUNTS
+*-------------------------------------------------------------------------------
+
+capture ds flag_*
+
+local flagvars `r(varlist)'
+
+if "`flagvars'" != "" {
+
+    egen total_flags = rowtotal(`flagvars')
+
+}
+
+*-------------------------------------------------------------------------------
+* PART 14: FINAL VARIABLE ORDERING
+*-------------------------------------------------------------------------------
+
+capture order calc_date q1_enum_name farmer_id farmer_name village_name
+
+*-------------------------------------------------------------------------------
+* PART 15: FINAL SORT
+*-------------------------------------------------------------------------------
+
+capture sort state village_name farmer_id
+
+*-------------------------------------------------------------------------------
+* PART 17: SAVE DATASET
+*-------------------------------------------------------------------------------
+
+preserve
+
+capture drop username
+capture drop deviceid
+capture drop devicephonenum
+
+save ///
+"$deid_common\Survey_Data.dta", replace
+
+restore
+
+
+disp "SURVEY CLEANING COMPLETED"
